@@ -1,9 +1,27 @@
 # server.py
 
 import connexion
+from connexion.exceptions import OAuthProblem
 from uk_bin_collection.uk_bin_collection.collect_data import UKBinCollectionApp
+import hmac
 import logging
+import os
 import traceback
+
+
+# --- Binzy local change: API-key auth for the x-api-key security scheme in
+# swagger.yaml. This endpoint fetches a caller-supplied `url` server-side and
+# dynamically imports a council module by name, so it must never be reachable
+# unauthenticated. Fails closed: if BIN_API_SECRET_ACCESS_KEY is unset, every
+# request is rejected rather than silently running open.
+def apikey_auth(token, required_scopes=None):
+    expected = os.environ.get("BIN_API_SECRET_ACCESS_KEY")
+    if not expected:
+        logging.error("BIN_API_SECRET_ACCESS_KEY is not set; rejecting request")
+        raise OAuthProblem("Server API key not configured")
+    if not token or not hmac.compare_digest(str(token), expected):
+        raise OAuthProblem("Invalid API key")
+    return {"sub": "edge-function"}
 
 
 def council_data(

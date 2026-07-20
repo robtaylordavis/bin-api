@@ -43,6 +43,19 @@ definitions:
         description: Description of the error
 basePath: "/api"
 
+# --- Binzy local change: require the x-api-key header on every operation. ---
+# The edge function (fetch-bin-data) already sends x-api-key:
+# BIN_API_SECRET_ACCESS_KEY; Connexion validates it via server.apikey_auth.
+# Without this the server was unauthenticated SSRF + arbitrary-module-load.
+securityDefinitions:
+  ApiKeyAuth:
+    type: apiKey
+    in: header
+    name: x-api-key
+    x-apikeyInfoFunc: server.apikey_auth
+security:
+  - ApiKeyAuth: []
+
 paths:
   /bin_collection/{council}:
     get:

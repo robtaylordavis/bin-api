@@ -3,7 +3,9 @@
 import connexion
 from connexion.exceptions import OAuthProblem
 from uk_bin_collection.uk_bin_collection.collect_data import UKBinCollectionApp
+from werkzeug.exceptions import BadGateway
 import hmac
+import json
 import logging
 import os
 import traceback
@@ -53,11 +55,27 @@ def council_data(
     try:
         CollectData = UKBinCollectionApp()
         CollectData.set_args(args)
-        return CollectData.run()
+        result = CollectData.run()
     except Exception as err:
         logging.error(traceback.format_exc())
         logging.info(f"Schema: {err}")
         raise err
+
+    # Binzy-local: a scraper crash raises above and Connexion returns 5xx. But
+    # some council modules report failure as a *successful* HTTP 200 whose body
+    # is an {"error": ...} payload instead of raising. Surface that as a 502 so
+    # the edge function and client record an honest failure — the server-side
+    # mirror of the guard in the fetch-bin-data edge function.
+    try:
+        parsed = json.loads(result) if isinstance(result, str) else result
+    except (ValueError, TypeError):
+        parsed = None
+    if isinstance(parsed, dict) and parsed.get("error"):
+        message = str(parsed.get("error"))
+        logging.error(f"Council scrape returned a 200 error payload: {message}")
+        raise BadGateway(description=message[:200])
+
+    return result
 
 
 def create_app():
